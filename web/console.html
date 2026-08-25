@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>YardCraneDispatch 调度控制台</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; background: #eef2f6; color: #1f2937; }
+  header { background: #0f3d5e; color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+  header h1 { font-size: 18px; margin: 0; }
+  header .sub { color: #9fc3dc; font-size: 12px; }
+  main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+  nav { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  nav button { border: 1px solid #cbd5e1; background: #fff; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+  nav button.active { background: #1d6fae; border-color: #1d6fae; color: #fff; }
+  .panel { display: none; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 18px; }
+  .panel.active { display: block; }
+  label { display: block; margin: 10px 0 4px; font-size: 13px; color: #475569; }
+  input, select { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  button.run { margin-top: 14px; background: #1d6fae; color: #fff; border: 0; padding: 9px 20px; border-radius: 6px; cursor: pointer; }
+  pre { background: #0f172a; color: #dbeafe; padding: 12px; border-radius: 6px; overflow: auto; max-height: 420px; font-size: 12px; }
+  .status { margin-top: 10px; font-size: 13px; color: #047857; }
+  .status.error { color: #b91c1c; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+  th { background: #f1f5f9; }
+</style>
+</head>
+<body>
+<header>
+  <h1>YardCraneDispatch</h1>
+  <span class="sub">港口堆场自动化轨道吊调度系统</span>
+</header>
+<main>
+  <nav>
+    <button data-panel="tasks" class="active">任务</button>
+    <button data-panel="bays">箱区</button>
+    <button data-panel="cranes">轨道吊</button>
+    <button data-panel="ops">操作</button>
+  </nav>
+  <section id="tasks" class="panel active">
+    <h3>作业任务</h3>
+    <button class="run" onclick="refreshTasks()">刷新任务</button>
+    <pre id="taskList">加载中...</pre>
+  </section>
+  <section id="bays" class="panel">
+    <h3>箱区箱位</h3>
+    <button class="run" onclick="refreshBays()">刷新箱区</button>
+    <pre id="bayList">加载中...</pre>
+  </section>
+  <section id="cranes" class="panel">
+    <h3>轨道吊状态</h3>
+    <button class="run" onclick="refreshCranes()">刷新状态</button>
+    <pre id="craneList">加载中...</pre>
+  </section>
+  <section id="ops" class="panel">
+    <h3>调度操作</h3>
+    <label>任务编号</label>
+    <input id="taskId" placeholder="T0001">
+    <label>集装箱号</label>
+    <input id="containerId" placeholder="MSKU1234567">
+    <label>目标贝位</label>
+    <input id="bayId" placeholder="B03">
+    <div class="row">
+      <div><button class="run" onclick="registerTask()">登记任务</button></div>
+      <div><button class="run" onclick="allocateTask()">触发分配</button></div>
+    </div>
+    <pre id="opResult">等待操作...</pre>
+  </section>
+</main>
+<script>
+  async function callApi(path, body) {
+    const opts = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    const res = await fetch(path, opts);
+    const text = await res.text();
+    try { return { ok: res.ok, data: JSON.parse(text) }; } catch (e) { return { ok: res.ok, data: text }; }
+  }
+  async function refreshTasks() {
+    const r = await callApi("/api/v1/status");
+    document.getElementById("taskList").textContent = JSON.stringify(r.data, null, 2);
+  }
+  async function refreshBays() {
+    const r = await callApi("/api/v1/status");
+    document.getElementById("bayList").textContent = JSON.stringify(r.data, null, 2);
+  }
+  async function refreshCranes() {
+    const r = await callApi("/api/v1/status");
+    document.getElementById("craneList").textContent = JSON.stringify(r.data, null, 2);
+  }
+  async function registerTask() {
+    const body = { container: document.getElementById("containerId").value, bay: document.getElementById("bayId").value };
+    const r = await callApi("/api/v1/tasks", body);
+    document.getElementById("opResult").textContent = JSON.stringify(r.data, null, 2);
+  }
+  async function allocateTask() {
+    const r = await callApi("/api/v1/allocate", {});
+    document.getElementById("opResult").textContent = JSON.stringify(r.data, null, 2);
+  }
+  document.querySelectorAll("nav button").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("nav button").forEach(function (b) { b.classList.remove("active"); });
+      document.querySelectorAll(".panel").forEach(function (p) { p.classList.remove("active"); });
+      btn.classList.add("active");
+      document.getElementById(btn.dataset.panel).classList.add("active");
+    });
+  });
+  refreshTasks();
+</script>
+</body>
+</html>
