@@ -1,6 +1,9 @@
 package yard
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestPlaceAndLookup(t *testing.T) {
 	y := NewYard()
@@ -107,5 +110,30 @@ func TestSlotByID(t *testing.T) {
 	}
 	if slot.ID != "B01:1:1" {
 		t.Fatalf("slot id = %s", slot.ID)
+	}
+}
+
+// TestRetrievalPositionEmptyBay guards against the empty-bay panic: querying a
+// container that is not in the yard (an empty bay) must return a clear error
+// rather than dereferencing a nil slot and crashing the scheduler.
+func TestRetrievalPositionEmptyBay(t *testing.T) {
+	y := NewYard()
+	if err := y.AddBay("B01", "一号贝区", 3, 6); err != nil {
+		t.Fatal(err)
+	}
+	// B01 exists but holds no container -> empty bay. This must not panic.
+	slot, err := y.PickForRetrieval("MSKU-MISSING")
+	if err == nil {
+		t.Fatalf("expected error for empty bay, got slot %v", slot)
+	}
+	if !errors.Is(err, ErrContainerMissing) {
+		t.Fatalf("err = %v, want ErrContainerMissing", err)
+	}
+	position, err := y.RetrievalPosition("MSKU-MISSING")
+	if err == nil {
+		t.Fatalf("expected error for empty bay, got position %q", position)
+	}
+	if position != "" {
+		t.Fatalf("position = %q, want empty position", position)
 	}
 }

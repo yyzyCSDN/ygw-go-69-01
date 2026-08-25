@@ -285,9 +285,12 @@ func (y *Yard) ApplyInventoryResults(snapshot *Snapshot) (*InventoryWriteback, e
 
 func (y *Yard) PickForRetrieval(container string) (*Slot, error) {
 	y.mu.RLock()
-	slot := y.slotByContainer[container]
+	defer y.mu.RUnlock()
+	slot, ok := y.slotByContainer[container]
+	if !ok || slot == nil {
+		return nil, ErrContainerMissing
+	}
 	slotCopy := *slot
-	y.mu.RUnlock()
 	return &slotCopy, nil
 }
 
