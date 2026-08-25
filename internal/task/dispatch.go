@@ -31,6 +31,13 @@ func (d *Dispatcher) DispatchAuto(taskID string) (*Session, error) {
 	if t.State != StateAssigned {
 		return nil, wrap("dispatch-state", "task must be assigned before dispatch", ErrStateConflict)
 	}
+	// Honor driver takeover: once a crane is under manual control the auto
+	// dispatcher must not send it new movement. Without this guard the auto
+	// loop keeps dispatching against the stale task state and yanks control
+	// away from the driver mid-operation.
+	if d.handover.IsManual(t.Crane) {
+		return nil, wrap("dispatch-manual", "crane "+t.Crane+" is under manual control", ErrManualCrane)
+	}
 	craneObj, ok := d.fleet.Get(t.Crane)
 	if !ok {
 		return nil, ErrNoCrane

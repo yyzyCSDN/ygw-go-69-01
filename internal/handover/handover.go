@@ -13,16 +13,21 @@ type TakeoverEvent struct {
 	At       time.Time
 }
 
+// Manager tracks which cranes a driver has temporarily taken over.
+//
+// manual is the live source of truth: Takeover writes to it and IsManual reads
+// from it. Earlier revisions stored the takeover in a separate `cached` map
+// that was never written, so IsManual always returned false and the takeover
+// state never reached the auto dispatcher — the driver's manual control was
+// invisible to the rest of the system.
 type Manager struct {
 	manual map[string]string
-	cached map[string]string
 	mu     sync.RWMutex
 }
 
 func NewManager() *Manager {
 	return &Manager{
 		manual: make(map[string]string),
-		cached: make(map[string]string),
 	}
 }
 
@@ -55,7 +60,7 @@ func (m *Manager) Release(craneID string) error {
 func (m *Manager) IsManual(craneID string) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	_, ok := m.cached[craneID]
+	_, ok := m.manual[craneID]
 	return ok
 }
 

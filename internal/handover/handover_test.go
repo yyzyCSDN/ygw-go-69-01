@@ -54,3 +54,25 @@ func TestValidation(t *testing.T) {
 		t.Fatal("empty operator must fail")
 	}
 }
+
+func TestIsManualSynced(t *testing.T) {
+	manager := NewManager()
+	if manager.IsManual("C1") {
+		t.Fatal("crane must not be manual before takeover")
+	}
+	if err := manager.Takeover("C1", "op1"); err != nil {
+		t.Fatal(err)
+	}
+	// The takeover state must be visible to callers (the auto dispatcher)
+	// immediately — this is what keeps the auto loop from re-dispatching a
+	// crane a driver has just taken over.
+	if !manager.IsManual("C1") {
+		t.Fatal("IsManual must reflect the live takeover state")
+	}
+	if err := manager.Release("C1"); err != nil {
+		t.Fatal(err)
+	}
+	if manager.IsManual("C1") {
+		t.Fatal("IsManual must clear after release")
+	}
+}
