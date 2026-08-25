@@ -283,18 +283,25 @@ func padSeq(seq int64) string {
 
 type InventorySync struct {
 	inventory *yard.Inventory
-	baseline  *yard.Snapshot
 }
 
 func NewInventorySync(inventory *yard.Inventory) *InventorySync {
-	return &InventorySync{inventory: inventory, baseline: inventory.Begin()}
+	return &InventorySync{inventory: inventory}
 }
 
+// Finalize writes the inventory counting results back to the yard. It must
+// capture a fresh snapshot on every call: reusing a snapshot taken before the
+// count began makes the writeback treat the stale occupancy/counted flags as
+// the latest truth, which rolls already-counted slots back to uncounted and
+// drops containers placed after that snapshot, so the tally falls short of
+// the site. The fresh snapshot preserves previously counted slots and carries
+// every container currently in the yard.
 func (s *InventorySync) Finalize(containers []string) error {
 	if len(containers) == 0 {
 		return nil
 	}
-	s.inventory.MarkCounted(s.baseline, containers)
-	_, err := s.inventory.WriteBack(s.baseline)
+	fresh := s.inventory.Begin()
+	s.inventory.MarkCounted(fresh, containers)
+	_, err := s.inventory.WriteBack(fresh)
 	return err
 }

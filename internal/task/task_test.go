@@ -127,3 +127,35 @@ func TestSessionStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestInventorySyncFinalizePreservesCounted guards against the writeback
+// regression: a counted slot must stay counted across later writebacks, and
+// boxes placed after a count must not be dropped from the tally.
+func TestInventorySyncFinalizePreservesCounted(t *testing.T) {
+	_, yardStore, _, _, _, _ := newEnv(t)
+	inventorySync := task.NewInventorySync(yard.NewInventory(yardStore))
+
+	// MSKU1 starts in the yard and is counted first.
+	if err := inventorySync.Finalize([]string{"MSKU1"}); err != nil {
+		t.Fatal(err)
+	}
+	if slot, _ := yardStore.Slot("MSKU1"); !slot.Counted {
+		t.Fatal("MSKU1 should be counted after first finalize")
+	}
+
+	// A second box arrives after the first count, then a second count runs.
+	if err := yardStore.Place("MSKU2", "B01", 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := inventorySync.Finalize([]string{"MSKU2"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The already-counted box must not be rolled back to uncounted.
+	if slot, _ := yardStore.Slot("MSKU1"); !slot.Counted {
+		t.Fatal("MSKU1 was rolled back to uncounted; already-counted slots must be preserved")
+	}
+	if slot, _ := yardStore.Slot("MSKU2"); !slot.Counted {
+		t.Fatal("MSKU2 should be counted after second finalize")
+	}
+}

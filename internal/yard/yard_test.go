@@ -109,3 +109,58 @@ func TestSlotByID(t *testing.T) {
 		t.Fatalf("slot id = %s", slot.ID)
 	}
 }
+
+// TestInventoryWriteBackPreservesCountedAndNewBoxes guards against the
+// under-count regression: writing back a counting result must not roll slots
+// that were already counted back to uncounted, and must not drop containers
+// placed after the count snapshot was taken.
+func TestInventoryWriteBackPreservesCountedAndNewBoxes(t *testing.T) {
+	y := NewYard()
+	if err := y.AddBay("B01", "一号贝区", 3, 6); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Place("MSKU-A", "B01", 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Place("MSKU-B", "B01", 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	inventory := NewInventory(y)
+
+	// First count: box A is counted and written back.
+	first := inventory.Begin()
+	inventory.MarkCounted(first, []string{"MSKU-A"})
+	if _, err := inventory.WriteBack(first); err != nil {
+		t.Fatal(err)
+	}
+	if slot, _ := y.Slot("MSKU-A"); !slot.Counted {
+		t.Fatalf("MSKU-A should be counted after first writeback")
+	}
+
+	// Between counts the site keeps moving: a new box is placed. A stale
+	// snapshot taken before this placement would miss it entirely.
+	if err := y.Place("MSKU-C", "B01", 1, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	// Second count: only box B is counted, reusing a fresh snapshot.
+	second := inventory.Begin()
+	inventory.MarkCounted(second, []string{"MSKU-B"})
+	result, err := inventory.WriteBack(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Already-counted box A must stay counted.
+	if slot, _ := y.Slot("MSKU-A"); !slot.Counted {
+		t.Fatal("MSKU-A was rolled back to uncounted; already-counted slots must be preserved")
+	}
+	if slot, _ := y.Slot("MSKU-B"); !slot.Counted {
+		t.Fatal("MSKU-B should be counted after second writeback")
+	}
+	// The newly placed box must be reflected in the tally so the count matches
+	// the site instead of falling short.
+	if result.Total != 3 {
+		t.Fatalf("total = %d, want 3 (newly placed box must not be dropped)", result.Total)
+	}
+}

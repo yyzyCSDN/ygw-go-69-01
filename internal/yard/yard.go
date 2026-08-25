@@ -258,16 +258,26 @@ func (y *Yard) ApplyInventoryResults(snapshot *Snapshot) (*InventoryWriteback, e
 	}
 	y.mu.Lock()
 	defer y.mu.Unlock()
-	for _, state := range snapshot.Slots {
-		slot, ok := y.slotByContainer[state.Container]
+	// Report staleness against the yard version we are about to mutate, so the
+	// caller can tell when the snapshot fell behind the live yard.
+	stale := !snapshot.IsCurrent(y.version)
+	// The snapshot carries the inventory crew's fresh counting results. Only the
+	// Counted flags the snapshot actually reports are written back, so boxes
+	// already counted in the yard keep their state. We must not adopt the
+	// snapshot's Occupied flag as truth: a stale snapshot would wipe placements
+	// that happened since the count began, which is exactly the under-count
+	// seen in the field.
+	counted := 0
+	for _, container := range snapshot.CountedContainers() {
+		slot, ok := y.slotByContainer[container]
 		if !ok {
 			continue
 		}
-		slot.Counted = state.Counted
-		slot.Occupied = state.Occupied
+		slot.Counted = true
+		counted++
 	}
 	y.version++
-	return &InventoryWriteback{Counted: len(snapshot.Slots), Total: len(snapshot.Slots)}, nil
+	return &InventoryWriteback{Counted: counted, Total: len(y.slotByContainer), Stale: stale}, nil
 }
 
 func (y *Yard) PickForRetrieval(container string) (*Slot, error) {
