@@ -57,7 +57,12 @@ func (g *Guard) Reserve(track string, positions []Position, target Position) err
 	combined := make([]Position, 0, len(positions)+1)
 	combined = append(combined, positions...)
 	combined = append(combined, target)
-	_ = g.Check(track, combined)
+	// Anti-collision check must be honored: a failing check means the move is
+	// unsafe and must be reported up the stack so the crane is not allowed to
+	// approach the other crane. Do not record the reservation on failure.
+	if err := g.Check(track, combined); err != nil {
+		return err
+	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	row, ok := g.reserved[track]

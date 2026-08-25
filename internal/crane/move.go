@@ -46,12 +46,11 @@ func (m *MovePlanner) Plan(crane *Crane, target int) error {
 		Coord: target,
 		Width: 8,
 	}
-	combined := make([]interlock.Position, 0, len(others)+1)
-	combined = append(combined, others...)
-	combined = append(combined, targetPosition)
-	_ = m.guard.Check(crane.Track, combined)
-	_ = m.guard.Reserve(crane.Track, others, targetPosition)
-	return nil
+	// The interlock check is the anti-collision gate. A failure must be reported
+	// so the move is rejected and the crane is not allowed to keep approaching
+	// the other crane. Reserve runs the same check and records the target on
+	// success only; its error is the authoritative result for the planner.
+	return m.guard.Reserve(crane.Track, others, targetPosition)
 }
 
 func (m *MovePlanner) Execute(crane *Crane, target int) error {

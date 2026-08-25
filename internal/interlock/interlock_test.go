@@ -1,6 +1,9 @@
 package interlock
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestGuardCheckUnsafe(t *testing.T) {
 	guard := NewGuard(10)
@@ -37,6 +40,24 @@ func TestReserveSafe(t *testing.T) {
 	guard.Release("T1", "C2")
 	if guard.ReservedCount("T1") != 0 {
 		t.Fatal("reservation should be released")
+	}
+}
+
+func TestReserveUnsafeRejected(t *testing.T) {
+	guard := NewGuard(10)
+	positions := []Position{{Crane: "C1", Track: "T1", Coord: 0, Width: 8}}
+	target := Position{Crane: "C2", Track: "T1", Coord: 5, Width: 8}
+	err := guard.Reserve("T1", positions, target)
+	if err == nil {
+		t.Fatal("expected unsafe reservation to be rejected")
+	}
+	if !errors.Is(err, ErrUnsafe) {
+		t.Fatalf("expected ErrUnsafe, got %v", err)
+	}
+	// A rejected move must not be recorded as a reservation, otherwise a later
+	// release would suggest a crane held a slot it was never allowed to occupy.
+	if guard.ReservedCount("T1") != 0 {
+		t.Fatal("rejected reservation must not be recorded")
 	}
 }
 

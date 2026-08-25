@@ -78,6 +78,35 @@ func TestMovePlannerSafePlan(t *testing.T) {
 	}
 }
 
+func TestMovePlannerUnsafePlan(t *testing.T) {
+	fleet := NewFleet()
+	// Two cranes sharing track T1, placed well apart initially.
+	first := NewCrane("C1", "T1", 10)
+	second := NewCrane("C2", "T1", 50)
+	if err := fleet.Add(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := fleet.Add(second); err != nil {
+		t.Fatal(err)
+	}
+	guard := interlock.NewGuard(10)
+	table := pos.NewTable()
+	planner := NewMovePlanner(guard, table, fleet)
+	// Move C2 toward C1, ending closer than the safe distance.
+	err := planner.Plan(second, 15)
+	if err == nil {
+		t.Fatal("expected unsafe plan to be rejected, but Plan returned nil")
+	}
+	// The crane must not transition to moving: a failed anti-collision check
+	// means the move is not permitted, so Execute must never have run.
+	if second.StateNow() != StateIdle {
+		t.Fatalf("crane state = %s, want idle (move must be blocked)", second.StateNow())
+	}
+	if second.PositionNow() != 50 {
+		t.Fatalf("crane position = %d, want 50 (must not advance toward the other crane)", second.PositionNow())
+	}
+}
+
 func TestMonitorReport(t *testing.T) {
 	fleet := NewFleet()
 	if err := fleet.Add(NewCrane("C1", "T1", 10)); err != nil {
